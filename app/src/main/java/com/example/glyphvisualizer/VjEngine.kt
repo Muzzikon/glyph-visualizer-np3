@@ -246,6 +246,30 @@ class VjEngine {
     private var targetTension = 0.0
     private var candidate = Moment.AMBIENT; private var candidateAge = 0.0
     private var lastImpact = -10.0
+    private val kickIntervals=DoubleArray(5)
+    private val sortedIntervals=DoubleArray(5)
+    private var intervalCount=0
+    private var intervalIndex=0
+    private fun observeKick(gap:Double) {
+        if(gap !in .14..1.5) {
+            beatConfidence*=.8
+            if(gap>1.5) intervalCount=0
+            return
+        }
+        kickIntervals[intervalIndex]=gap
+        intervalIndex=(intervalIndex+1)%kickIntervals.size
+        intervalCount=min(intervalCount+1,kickIntervals.size)
+        if(intervalCount<3)return
+        for(i in 0 until intervalCount)
+            sortedIntervals[i]=kickIntervals[(intervalIndex-1-i+kickIntervals.size)%kickIntervals.size]
+        sortedIntervals.sort(0,intervalCount)
+        var pulse=sortedIntervals[intervalCount/2]
+        if(pulse<.28)pulse*=2.0
+        if(pulse>1.05)pulse*=.5
+        val agreement=unit(1.0-abs(pulse-beatPeriod)/(beatPeriod*.30))
+        beatConfidence=follow(beatConfidence,agreement,gap,2.0)
+        beatPeriod=mix(beatPeriod,pulse,.22)
+    }
     private var lastKick = -10.0
     private var beatPeriod = 0.5; private var beatConfidence = 0.0; private var beatCount = 0
     private var leader = 0
@@ -271,7 +295,7 @@ class VjEngine {
     var transitionSerial=0; private set
     var scenePulseAge=10.0; private set
     var sceneBloom=0.0; private set
-    private fun markSceneBoundary() {transitionPending=true;transitionPendingUntil=time+2.0}
+    private fun markSceneBoundary() {transitionPending=true;transitionPendingUntil=time+(beatPeriod*5).coerceIn(2.7,3.8)}
     private fun spinResponse(i:Int):Double=when(pattern) {
         1 -> if(i==1) .11 else .18
         2 -> if(i==2) .13 else .23
@@ -306,7 +330,7 @@ class VjEngine {
         activity = 0.0; targetMotion=0.0; modulation=0.0; bodyTexture=0.0; cutMean=.42; cutVariance=.04; hiddenElement=-1; lastElementDip=time; fluxSmooth = 0.0; rise = 0.0; targetTension = 0.0
         noveltyMean=.12; noveltyVariance=.015
         texture=0.0; tremor=0.0; glitch=0.0; zoom=1.0; bladeTeeth=0.0
-        beatConfidence = 0.0; lastKick = -10.0; beatCount = 0
+        intervalCount=0;intervalIndex=0;beatPeriod=.5;beatConfidence = 0.0; lastKick = -10.0; beatCount = 0
         pending.fill(0.0); armed.fill(true); fluxMean.fill(0.08); fluxVar.fill(0.02)
         fluxValley.fill(0.0); lastFlux.fill(0.0); onsetDensity.fill(0.0); votes.fill(0.0)
         bandSlow.fill(0.1); bandFast.fill(0.0)
@@ -442,11 +466,7 @@ class VjEngine {
                 }
                 if (b == 0) {
                     val gap = audioClock - lastKick
-                    if (gap in 0.14..1.05) {
-                        val agreement = unit(1.0 - abs(gap - beatPeriod) / (beatPeriod * 0.3))
-                        beatConfidence = follow(beatConfidence, agreement, gap, 2.0)
-                        beatPeriod = mix(beatPeriod, gap, 0.18)
-                    } else beatConfidence *= 0.8
+                    observeKick(gap)
                     lastKick = audioClock; beatCount++
                 }
                 // Разные музыкальные фразы у трёх слоёв, без случайного таймера и z > 3.
@@ -669,22 +689,30 @@ class VjEngine {
         val accumulating=risingFor>.25 || moment==Moment.BUILDUP || candidate==Moment.BUILDUP
         if(leader!=timbralLeader){timbralLeader=leader;timbralAge=0.0}
         timbralAge=if(sectionContrast>.38 && !accumulating) timbralAge+dt else max(0.0,timbralAge-dt*3)
-        val freshBoundary=transitionPending && moment!=Moment.VOID && momentAge>1.6 && candidate==moment
-        val timbralBoundary=timbralAge>2.2 && momentAge>1.6 && candidate==moment
-        val quietEntrance=freshBoundary && decidedMoment!=null && momentAge>2.4 && calmWeight>.55
+        if(time>transitionPendingUntil) transitionPending=false
+        val settled=candidate==moment && moment!=Moment.VOID
+        val landing=moment==Moment.DROP && entranceSettling && settled
+        val freshBoundary=transitionPending && settled && momentAge>(if(landing) .12 else .85)
+        val timbralBoundary=timbralAge>2.2 && momentAge>1.6 && settled
+        val quietEntrance=freshBoundary && time-momentAge>4.0 && calmWeight>.55 && momentAge>1.15
+        // A confirmed section may enter on its own articulation, while it is fresh.
+        val requiredDwell=when {
+            landing -> max(2.0,beatPeriod*5)
+            freshBoundary -> max(3.8,beatPeriod*9)
+            else -> minDwell
+        }
         decisionAge+=dt
-        // Let the current scene articulate its phrase. Changes require sustained
-        // section evidence and an audible entrance, never a lone leader/attack.
-        if(!warmReplay && warmup>4 && !accumulating && !manualPattern && morph>=1.0 && sceneAge>minDwell && decisionAge>3 &&
-            (pattern!=7 || elements[0].completedCycle || (freshBoundary && momentAge>2.5)) &&
-            (freshBoundary || timbralBoundary) && (events>0 || bodyOnset || quietEntrance)) {
+        val articulation=bodyOnset || quietEntrance || (timbralBoundary && events>0)
+        if(!warmReplay && warmup>4 && !accumulating && !manualPattern && morph>=1.0 &&
+            sceneAge>requiredDwell && decisionAge>2 && (freshBoundary || timbralBoundary) &&
+            (pattern!=7 || elements[0].completedCycle || freshBoundary || timbralAge>3.2) && articulation) {
             val newPhrase=(freshBoundary && decidedMoment!=null && decidedMoment!=moment) ||
                 (timbralBoundary && sectionContrast>.60)
             selectScene(newPhrase);decidedMoment=moment
             transitionPending=false;timbralAge=0.0;decisionAge=0.0
             sceneSignature.copyInto(sceneAnchor)
         }
-        // Keep the latest confirmed section pending through minimum scene dwell.
+
     }
 
     private fun processElements(f: AudioFeatures, dt: Double, globalRatio: Double) {

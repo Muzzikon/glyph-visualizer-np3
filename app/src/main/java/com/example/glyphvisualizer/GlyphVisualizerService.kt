@@ -317,7 +317,7 @@ class GlyphVisualizerService : Service() {
                 val seconds=(begin-diagnosticsStart)*1e-9
                 if(liveFrameListener!=null) {
                     val message=String.format(java.util.Locale.US,
-                        "VJ3.25 %s · %.1fHz | %.1fFPS\ndraw %.2fms sdk %.2fms gap %.0fms\nHits %d/%d/%d | Cut %d FX %d\nTurn %d/%d/%d | Rew %d/%d/%d\nE %.2f | Parts %d hit %d dip %d | %.0fms",
+                        "VJ3.26 %s · %.1fHz | %.1fFPS\ndraw %.2fms sdk %.2fms gap %.0fms\nHits %d/%d/%d | Cut %d FX %d\nTurn %d/%d/%d | Rew %d/%d/%d\nE %.2f | Parts %d hit %d dip %d | %.0fms",
                         if(usingCache)(if(engine.learningExplicit)"CACHE+EXAMPLE" else if(engine.learningActive)"CACHE+MODEL" else "CACHE") else "LIVE FFT",(if(usingCache)cacheFrames else captureFrames)/seconds,renderFrames/seconds,
                         renderMs/max(1,renderFrames),sdkMs/max(1,renderFrames),maximumCaptureGapMs,
                         engine.layers[0].onsetCount,engine.layers[1].onsetCount,engine.layers[2].onsetCount,engine.slashCount,engine.effectCount,

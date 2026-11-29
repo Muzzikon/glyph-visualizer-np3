@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var glyphPreview: GlyphPreviewView
     private lateinit var controlsPanel: View
     private lateinit var frameListener: LiveFrameListener
-    private var engineDiagnostics = "VJ 3.25 · измерение частоты кадров…"
+    private var engineDiagnostics = "VJ 3.26 · измерение частоты кадров…"
 
     private val pickAudioFilesLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri>? ->
         if (!uris.isNullOrEmpty()) {

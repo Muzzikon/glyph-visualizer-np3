@@ -10,8 +10,8 @@ android {
         applicationId = "com.example.glyphvisualizer"
         minSdk = 34
         targetSdk = 37
-        versionCode = 32500
-        versionName = "3.25"
+        versionCode = 32600
+        versionName = "3.26"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

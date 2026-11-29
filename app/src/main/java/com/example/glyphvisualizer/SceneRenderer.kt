@@ -268,24 +268,7 @@ class SceneRenderer {
         }
         build(e.pattern,destination)
         val t = ease(e.morph)
-        for(p in 0 until 3*PATHS) {
-            val progress=when(e.transitionStyle) {
-                2 -> ease(unit((e.morph-.12)/.76))
-                3 -> ease(unit((e.morph-(p/PATHS)*.10)/.80))
-                else -> t
-            }
-            val fold=if(e.transitionStyle==2) 1.0-.65*sin(PI*progress).pow(2) else 1.0
-            val arc=if(e.transitionStyle==1) .22*sin(PI*progress) else 0.0
-            displayed.alpha[p]=mix(source.alpha[p],destination.alpha[p],progress)
-            displayed.width[p]=mix(source.width[p],destination.width[p],progress)
-            for(i in 0 until POINTS) {
-                val k=p*POINTS+i
-                val x=mix(source.x[k],destination.x[k],progress)*fold
-                val y=mix(source.y[k],destination.y[k],progress)*fold
-                displayed.x[k]=x*cos(arc)-y*sin(arc)
-                displayed.y[k]=x*sin(arc)+y*cos(arc)
-            }
-        }
+        if(e.morph>=1.0) destination.copyInto(displayed) else blendGeometry(t)
         haveDisplayed=true
         pixels.fill(0.0)
         for (p in 0 until 3*PATHS) {
@@ -361,6 +344,37 @@ class SceneRenderer {
         }
         pixels.copyInto(lastPixels)
         return frame
+    }
+    private fun blendGeometry(t:Double) {
+        for(p in 0 until 3*PATHS) {
+            val progress=when(e.transitionStyle) {
+                2 -> ease(unit((e.morph-.12)/.76))
+                3 -> ease(unit((e.morph-(p/PATHS)*.10)/.80))
+                else -> t
+            }
+            val fold=if(e.transitionStyle==2) 1.0-.65*sin(PI*progress).pow(2) else 1.0
+            val arc=if(e.transitionStyle==1) .22*sin(PI*progress) else 0.0
+            displayed.alpha[p]=mix(source.alpha[p],destination.alpha[p],progress)
+            displayed.width[p]=mix(source.width[p],destination.width[p],progress)
+            val base=p*POINTS
+            val entering=source.alpha[p]<.005
+            val leaving=destination.alpha[p]<.005
+            // Unpaired strokes open and close at their own position.
+            val middle=base+POINTS/2
+            val turnCos=cos(arc)
+            val turnSin=sin(arc)
+            for(i in 0 until POINTS) {
+                val k=base+i
+                val startX=if(entering) destination.x[middle] else source.x[k]
+                val startY=if(entering) destination.y[middle] else source.y[k]
+                val endX=if(leaving) source.x[middle] else destination.x[k]
+                val endY=if(leaving) source.y[middle] else destination.y[k]
+                val x=mix(startX,endX,progress)*fold
+                val y=mix(startY,endY,progress)*fold
+                displayed.x[k]=x*turnCos-y*turnSin
+                displayed.y[k]=x*turnSin+y*turnCos
+            }
+        }
     }
     private fun samplePixels(x: Double, y: Double): Double {
         if(x<0 || x>24 || y<0 || y>24) return 0.0
